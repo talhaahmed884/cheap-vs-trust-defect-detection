@@ -84,7 +84,7 @@ def train_model(model: nn.Module, x_tr: torch.Tensor, y_tr: np.ndarray, x_va: to
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=tc.epochs)
     loss_fn = nn.BCEWithLogitsLoss()
     size = (x_tr.shape[3], x_tr.shape[2])
-    augment = make_augment(size)
+    augment = make_augment(size)  # runs on CPU: ~1 ms per image, not a bottleneck even on 4 cores
     y_tr_t = torch.tensor(y_tr, dtype=torch.float32)  # copies (pandas arrays can be read-only)
     y_va_t = torch.tensor(y_va, dtype=torch.float32)
     gen = torch.Generator().manual_seed(seed)

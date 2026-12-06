@@ -46,6 +46,25 @@ python scripts/make_folds.py
 13.2 build so the deep models train on an NVIDIA GPU (tested on an RTX 5060 Laptop GPU,
 driver 621.47). Check with `python -c "import torch; print(torch.cuda.is_available())"`.
 
+## Running on Polaris (CPP HPC)
+
+Scripts are in `cluster/polaris/`. Work from the AI directory (`~/ai`), which is on a
+separate file server meant for ML jobs.
+
+```bash
+cd ~/ai && git clone https://github.com/talhaahmed884/cheap-vs-trust-defect-detection.git && cd cheap-vs-trust-defect-detection
+srun -p gpu --gres=gpu:1 --cpus-per-task=4 --mem=4G --time=01:00:00 --pty bash   # interactive GPU node
+nvidia-smi                                    # read "CUDA Version"
+bash cluster/polaris/setup_env.sh cu132       # cu132 / cu130 / cu128, <= that version
+exit
+sbatch cluster/polaris/mp1.sbatch --folds 0 --seeds 0 --epochs 2 --tag smoke      # quick test
+sbatch cluster/polaris/mp1.sbatch             # full MP1: cache, SVM, 135 deep runs, summary
+squeue -u $USER                               # watch; log in logs/mp1_<jobid>.out
+```
+
+The job script asks for what the default `basic` account allows (1 GPU, 4 CPUs, 4 GB RAM);
+the basic and student-advanced accounts can only use one GPU at a time.
+
 ## Dataset notes
 
 - 240 images: `Defective/A_F (n).JPG` and `Normal/A_G (n).JPG`, 120 each.

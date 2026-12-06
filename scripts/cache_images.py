@@ -4,6 +4,7 @@ preprocessing variant (raw, clahe, retinex), under data/cache/.
 Usage: python scripts/cache_images.py
 """
 
+import os
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
@@ -30,7 +31,10 @@ def main() -> None:
     cfg = load_config()
     index = load_index(cfg)
     jobs = [(r.image_id, r.path, cfg) for r in index.itertuples()]
-    with ProcessPoolExecutor() as pool:
+    # Only the CPUs this process may use (on a Slurm job: the cores it was given,
+    # not every core of the node), so the job's memory limit is not exceeded.
+    workers = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count()
+    with ProcessPoolExecutor(max_workers=workers) as pool:
         done = list(pool.map(_one, jobs))
     print(f"cached {len(done)} images x {len(VARIANTS)} variants in {cfg['cache']['dir']}")
 

@@ -30,3 +30,7 @@ report/**/*.synctex.gz
 
 # Cached / resized images (rebuild with scripts/cache_images.py)
 data/cache/
+
+# Slurm job logs
+logs/*
+!logs/.gitkeep
