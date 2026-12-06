@@ -104,3 +104,31 @@ deep models are 5 folds × 3 seeds, the SVM 5 folds. CPU latency is single-threa
 - Errors cluster on FinePix/Nikon defective photos (missed in ~50% of runs vs. 5% for
   Panasonic) with small defects (median box 13.5% of the image vs. 23.6%); fold 3 holds
   most of them and is the weakest fold for every model.
+
+## Fold scheme comparison (Polaris H200)
+
+Same models, same settings; only the folds change. Accuracy (mean ± std), and in
+brackets the share of the 24 non-Canon Normal photos classified correctly.
+Full tables: `results/mp1_camera/summary.md`, `results/mp1_random/summary.md`.
+
+| Model (raw) | grouped | camera | random |
+|---|---|---|---|
+| camera rule | 0.900 ± 0.070 (0.00) | 0.899 ± 0.036 (0.00) | 0.900 ± 0.061 (0.00) |
+| SVM | 0.867 ± 0.062 (0.50) | 0.869 ± 0.070 (0.50) | 0.912 ± 0.048 (0.58) |
+| Small CNN | 0.821 ± 0.095 (0.64) | 0.871 ± 0.055 (0.60) | 0.885 ± 0.031 (0.72) |
+| MobileNetV3-Small | 0.885 ± 0.070 (0.81) | 0.877 ± 0.074 (0.86) | 0.943 ± 0.030 (0.89) |
+| ResNet-18 | 0.879 ± 0.095 (0.86) | 0.862 ± 0.085 (0.82) | 0.958 ± 0.022 (0.88) |
+
+- **Random folds inflate scores** by 4–8 points (ResNet-18 most), shrink the std 2–4×
+  and push AUC to ~0.99, enough to make ResNet-18 look clearly better than the camera
+  rule. The gain comes from burst photos: deep-model error on photos from bursts of 6+
+  drops from 9.9% (grouped) to 1.6% (random), while photos with no burst only go from
+  24% to 19%. Earlier work on this dataset used random splits, so its numbers are
+  likely optimistic for the same reason.
+- **Camera-balanced folds change little** for the pretrained models (within ±0.02).
+  The small CNN gains ~5 points and its std halves. The weakest fold improves
+  (0.73 → 0.83 mean over models), but FinePix/Nikon defectives are still missed in
+  ~43% of runs, so they are hard photos, not an unlucky split.
+- **The ranking holds under every scheme:** pretrained models get 0.8–0.94 of
+  non-Canon Normals right, the small CNN 0.6–0.7, the SVM 0.4–0.6. MobileNetV3-Small
+  stays the best accuracy per unit of cost. The grouped folds remain the main result.
