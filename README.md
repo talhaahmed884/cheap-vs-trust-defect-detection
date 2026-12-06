@@ -35,11 +35,16 @@ report/                final IEEE report
 conda create -n cheap-vs-trust-defect-detection python=3.12
 conda activate cheap-vs-trust-defect-detection
 pip install -r requirements.txt
+pip install --force-reinstall --no-deps "torch==2.15.0+cu132" "torchvision==0.29.2+cu132" --index-url https://download.pytorch.org/whl/cu132
 pip install -e .
 python scripts/build_index.py
+python scripts/cache_images.py
+python scripts/make_folds.py
 ```
 
-On Colab: clone the repo, then `pip install -r requirements.txt && pip install -e .`.
+`requirements.txt` installs the CPU build of PyTorch; the second line swaps in the CUDA
+13.2 build so the deep models train on an NVIDIA GPU (tested on an RTX 5060 Laptop GPU,
+driver 621.47). Check with `python -c "import torch; print(torch.cuda.is_available())"`.
 
 ## Dataset notes
 
@@ -48,6 +53,11 @@ On Colab: clone the repo, then `pip install -r requirements.txt && pip install -
 - YOLO class 0 = defective component, class 1 = normal component (opposite of our image labels, where defective = 1).
 - `A_F (80)` has no label file and is not in the authors' split. Authors' split: 191 train / 48 val (87 val objects).
 - `Dataset/ComputerVision.py` is the authors' preprocessing script; kept for reference only.
+- **Shortcuts in the data:** 96/120 Normal photos come from one Canon camera (2021) and no
+  Defective photo does ("Canon → normal" alone scores 0.90). Aspect ratio and orientation
+  follow the camera, so every image is centre-cropped to 3:2 landscape
+  (`ladder.data.prepare_image`). Defective photos are also mostly close-ups while many
+  Normal photos are wide shots. See `experiments/mp1_cheap_ladder/README.md`.
 
 ## Plan
 

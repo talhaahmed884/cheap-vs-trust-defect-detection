@@ -2,6 +2,7 @@
 numpy
 pandas
 pyyaml
+tabulate
 pillow
 matplotlib
 tqdm
@@ -11,7 +12,7 @@ opencv-python
 scikit-image
 scikit-learn
 
-# Deep learning (MP1, MP2)
+# Deep learning (MP1, MP2). PyPI gives the CPU build on Windows; see README for the CUDA build.
 torch
 torchvision
 ultralytics

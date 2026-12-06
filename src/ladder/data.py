@@ -1,4 +1,4 @@
-"""Dataset index and label parsing.
+"""Dataset index, label parsing and image loading.
 
 Facts about the InspectionDataSet that the rest of the code relies on:
 
@@ -9,20 +9,33 @@ Facts about the InspectionDataSet that the rest of the code relies on:
 * YOLO class 0 = defective component, class 1 = normal component. A_F images
   only contain class 0, A_G images only contain class 1.
 * ``A_F (80)`` has no label file and is in neither train.txt nor val.txt.
+
+Shortcuts a model could learn instead of the defect (see README):
+
+* 96 of the 120 Normal photos come from one camera (Canon EOS REBEL T5i, 2021);
+  no Defective photo does.
+* Aspect ratio and orientation follow the camera: 3:2 is mostly Normal, 16:9 mostly
+  Defective, and all 16 portrait photos are Normal. :func:`prepare_image` removes
+  this by rotating upright, centre-cropping to 3:2 landscape and resizing.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from PIL import Image
+from PIL import Image, ImageOps
 
 from .config import REPO_ROOT, load_config, repo_path
 
 DEFECTIVE, NORMAL = 1, 0  # image-level labels used by every classifier
+CROP_ASPECT = 1.5          # width / height of the crop every image gets
+
+_EXIF_ORIENTATION, _EXIF_MODEL, _EXIF_DATETIME, _EXIF_IFD = 274, 272, 306, 0x8769
+_EXIF_DATETIME_ORIGINAL = 36867
 
 
 @dataclass
@@ -55,8 +68,18 @@ def _read_split_list(path: Path) -> set[str]:
             for line in path.read_text().splitlines() if line.strip()}
 
 
+def _exif_info(im: Image.Image) -> dict:
+    exif = im.getexif()
+    taken = exif.get_ifd(_EXIF_IFD).get(_EXIF_DATETIME_ORIGINAL) or exif.get(_EXIF_DATETIME)
+    return {
+        "exif_orientation": exif.get(_EXIF_ORIENTATION, 1),
+        "camera": exif.get(_EXIF_MODEL, "unknown"),
+        "taken_at": datetime.strptime(taken, "%Y:%m:%d %H:%M:%S") if taken else pd.NaT,
+    }
+
+
 def build_index(cfg: dict | None = None) -> pd.DataFrame:
-    """One row per image: path, label, size, EXIF orientation, YOLO split, object count."""
+    """One row per image: path, label, camera, capture time, size, YOLO split, object count."""
     cfg = cfg or load_config()
     d = cfg["data"]
     labels_dir = repo_path(d["yolo_labels_dir"])
@@ -68,7 +91,7 @@ def build_index(cfg: dict | None = None) -> pd.DataFrame:
         for img_path in sorted(repo_path(folder).glob("*.JPG")):
             with Image.open(img_path) as im:
                 width, height = im.size
-                orientation = im.getexif().get(274, 1)
+                info = _exif_info(im)
             label_file = labels_dir / f"{img_path.stem}.txt"
             instances = read_label_file(label_file) if label_file.exists() else []
             name = img_path.name
@@ -76,9 +99,11 @@ def build_index(cfg: dict | None = None) -> pd.DataFrame:
                 "image_id": img_path.stem,
                 "path": img_path.relative_to(REPO_ROOT).as_posix(),
                 "label": label,
+                "camera": info["camera"],
+                "taken_at": info["taken_at"],
                 "width": width,
                 "height": height,
-                "exif_orientation": orientation,
+                "exif_orientation": info["exif_orientation"],
                 "has_labels": label_file.exists(),
                 "n_objects": len(instances),
                 "yolo_split": "train" if name in train else "val" if name in val else "none",
@@ -88,4 +113,56 @@ def build_index(cfg: dict | None = None) -> pd.DataFrame:
 
 def load_index(cfg: dict | None = None) -> pd.DataFrame:
     cfg = cfg or load_config()
-    return pd.read_csv(repo_path(cfg["data"]["index_csv"]))
+    return pd.read_csv(repo_path(cfg["data"]["index_csv"]), parse_dates=["taken_at"])
+
+
+# --------------------------------------------------------------------------- images
+
+def center_crop_box(width: int, height: int, aspect: float = CROP_ASPECT) -> tuple[int, int, int, int]:
+    """Largest centred (left, top, right, bottom) box with the given width/height ratio."""
+    if width / height > aspect:
+        w = round(height * aspect)
+        left = (width - w) // 2
+        return left, 0, left + w, height
+    h = round(width / aspect)
+    top = (height - h) // 2
+    return 0, top, width, top + h
+
+
+def prepare_image(path: str | Path, size: tuple[int, int]) -> tuple[Image.Image, tuple[float, float, float, float]]:
+    """Open, rotate upright (EXIF), centre-crop to 3:2 landscape, resize to ``size`` (w, h).
+
+    Returns the RGB image and the crop box in normalised coordinates of the
+    upright image, so label polygons can be mapped into the cropped frame.
+    """
+    with Image.open(path) as im:
+        im = ImageOps.exif_transpose(im).convert("RGB")
+    W, H = im.size
+    box = center_crop_box(W, H)
+    out = im.crop(box).resize(size, Image.Resampling.LANCZOS)
+    return out, (box[0] / W, box[1] / H, box[2] / W, box[3] / H)
+
+
+def box_to_crop(box: tuple[float, float, float, float],
+                crop: tuple[float, float, float, float]) -> tuple[float, float, float, float] | None:
+    """Map a normalised box from the full image into the normalised crop frame (clipped).
+
+    Returns None if the box lies entirely outside the crop. Only valid for images
+    without EXIF rotation (true for every Defective image).
+    """
+    cx0, cy0, cx1, cy1 = crop
+    cw, ch = cx1 - cx0, cy1 - cy0
+    x0, y0, x1, y1 = ((box[0] - cx0) / cw, (box[1] - cy0) / ch, (box[2] - cx0) / cw, (box[3] - cy0) / ch)
+    x0, y0, x1, y1 = max(x0, 0.0), max(y0, 0.0), min(x1, 1.0), min(y1, 1.0)
+    return (x0, y0, x1, y1) if x1 > x0 and y1 > y0 else None
+
+
+def cache_path(image_id: str, variant: str = "raw", cfg: dict | None = None) -> Path:
+    cfg = cfg or load_config()
+    return repo_path(cfg["cache"]["dir"]) / variant / f"{image_id}.jpg"
+
+
+def load_cached(image_id: str, variant: str = "raw", cfg: dict | None = None) -> np.ndarray:
+    """RGB uint8 array (H, W, 3) of a cached, cropped image."""
+    with Image.open(cache_path(image_id, variant, cfg)) as im:
+        return np.asarray(im.convert("RGB"))

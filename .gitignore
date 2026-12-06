@@ -27,3 +27,6 @@ report/**/*.aux
 report/**/*.log
 report/**/*.out
 report/**/*.synctex.gz
+
+# Cached / resized images (rebuild with scripts/cache_images.py)
+data/cache/

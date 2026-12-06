@@ -16,12 +16,28 @@ yolo_classes:
   0: defective
   1: normal
 
+# Every image is rotated upright (EXIF), centre-cropped to 3:2 landscape and
+# resized, so image shape/orientation cannot leak the label (see README).
+cache:
+  dir: data/cache          # one sub-folder per preprocessing variant
+  size: [768, 512]         # width, height (3:2)
+  jpeg_quality: 95
+
 cv:
   n_folds: 5
   seed: 42
+  group_gap_seconds: 60    # photos taken < 60 s apart with the same camera = same structure
 
 seeds: [0, 1, 2]      # repeated training runs (MP2, and DL models in MP1)
 
-image_size: 224       # classifier input size; YOLO uses its own imgsz
+image_size: [336, 224]  # classifier input (width, height), 3:2; YOLO uses its own imgsz
 
 results_dir: results
+
+# MP1 deep classifiers (see ladder/train.py TrainConfig). Best epoch is picked on a
+# grouped 20% validation split of each training fold.
+mp1:
+  models:
+    small_cnn:          {epochs: 60, lr: 0.001, batch_size: 16, weight_decay: 0.0001}
+    mobilenet_v3_small: {epochs: 30, lr: 0.001, batch_size: 16, weight_decay: 0.0001, backbone_lr_factor: 0.1}
+    resnet18:           {epochs: 30, lr: 0.001, batch_size: 16, weight_decay: 0.0001, backbone_lr_factor: 0.1}
