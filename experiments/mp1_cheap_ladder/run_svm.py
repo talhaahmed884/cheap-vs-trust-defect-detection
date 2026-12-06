@@ -4,7 +4,8 @@ For each variant and each of the 5 folds: tune the SVM with a grouped inner CV o
 the training fold, refit, predict the test fold.
 
 Usage: python experiments/mp1_cheap_ladder/run_svm.py [--variants raw clahe retinex]
-Output: results/mp1/svm_<variant>/
+Usage: python experiments/mp1_cheap_ladder/run_svm.py [--variants raw clahe] [--split camera]
+Output: results/mp1[_<split>]/svm_<variant>/
 """
 
 from __future__ import annotations
@@ -16,12 +17,12 @@ import numpy as np
 import pandas as pd
 from joblib import Parallel, delayed
 
-from ladder.config import load_config, repo_path
+from ladder.config import load_config
 from ladder.data import load_cached
 from ladder.features import block_slices, extract
 from ladder.metrics import classification_metrics, timer, write_run
 from ladder.models.classical import build_svm_search, svm_param_count
-from ladder.splits import load_folds
+from ladder.splits import SCHEMES, load_folds, results_root
 
 
 def _features(image_id: str, variant: str, cfg: dict) -> np.ndarray:
@@ -38,8 +39,8 @@ def latency_ms(model, images: list[np.ndarray]) -> float:
     return float(np.median(times))
 
 
-def run_variant(variant: str, cfg: dict) -> None:
-    folds = load_folds(cfg)
+def run_variant(variant: str, cfg: dict, split: str) -> None:
+    folds = load_folds(cfg, split)
     ids = folds["image_id"].tolist()
     with timer() as t:
         X = np.stack(Parallel(n_jobs=-1)(delayed(_features)(i, variant, cfg) for i in ids))
@@ -74,9 +75,9 @@ def run_variant(variant: str, cfg: dict) -> None:
         print(f"  {variant} fold {k}: acc={rows[-1]['accuracy']:.3f} f1={rows[-1]['f1']:.3f} "
               f"{search.best_params_}")
 
-    out = repo_path(cfg["results_dir"]) / "mp1" / f"svm_{variant}"
+    out = results_root(cfg, "mp1", split) / f"svm_{variant}"
     write_run(out, pd.concat(preds), rows,
-              {"model": "svm", "variant": variant, "features": {k: (v.start, v.stop) for k, v in blocks.items()}})
+              {"model": "svm", "variant": variant, "split": split, "features": {k: (v.start, v.stop) for k, v in blocks.items()}})
     df = pd.DataFrame(rows)
     print(f"{variant}: acc {df.accuracy.mean():.3f} ± {df.accuracy.std():.3f}, "
           f"f1 {df.f1.mean():.3f} ± {df.f1.std():.3f} -> {out}")
@@ -85,10 +86,15 @@ def run_variant(variant: str, cfg: dict) -> None:
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--variants", nargs="+", default=["raw", "clahe", "retinex"])
+    p.add_argument("--split", choices=SCHEMES, default="grouped",
+                   help="fold scheme (see ladder/splits.py); non-default ones write to results/mp1_<split>/")
+    p.add_argument("--results-dir", default=None, help="write here instead of results_dir from the config")
     args = p.parse_args()
     cfg = load_config()
+    if args.results_dir:
+        cfg["results_dir"] = args.results_dir
     for v in args.variants:
-        run_variant(v, cfg)
+        run_variant(v, cfg, args.split)
 
 
 if __name__ == "__main__":

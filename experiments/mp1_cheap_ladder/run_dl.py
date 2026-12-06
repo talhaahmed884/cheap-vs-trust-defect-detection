@@ -9,7 +9,8 @@ Usage:
   python experiments/mp1_cheap_ladder/run_dl.py                       # everything
   python experiments/mp1_cheap_ladder/run_dl.py --models small_cnn --variants raw --seeds 0
   python experiments/mp1_cheap_ladder/run_dl.py --folds 0 --epochs 2 --tag smoke   # quick test
-Output: results/mp1/<model>_<variant>[_<tag>]/ (+ weights/ with one .pt per fold/seed)
+  python experiments/mp1_cheap_ladder/run_dl.py --split camera                     # other fold scheme
+Output: results/mp1[_<split>]/<model>_<variant>[_<tag>]/ (+ weights/ with one .pt per fold/seed)
 """
 
 from __future__ import annotations
@@ -20,11 +21,11 @@ import numpy as np
 import pandas as pd
 import torch
 
-from ladder.config import load_config, repo_path
+from ladder.config import load_config
 from ladder.metrics import classification_metrics, write_run
 from ladder.models.pretrained import PretrainedClassifier
 from ladder.models.small_cnn import SmallCNN
-from ladder.splits import inner_split, load_folds
+from ladder.splits import SCHEMES, inner_split, load_folds, results_root
 from ladder.train import (TrainConfig, latency_ms, load_images, param_count, pick_device, predict_logits,
                           set_seed, size_bytes, train_model)
 
@@ -34,16 +35,16 @@ def build(name: str) -> torch.nn.Module:
 
 
 def run(name: str, variant: str, seeds: list[int], fold_ids: list[int], cfg: dict,
-        epochs: int | None, tag: str) -> None:
+        epochs: int | None, tag: str, split: str) -> None:
     device = pick_device()
-    folds = load_folds(cfg)
+    folds = load_folds(cfg, split)
     size = tuple(cfg["image_size"])
     images = load_images(folds["image_id"].tolist(), variant, size, cfg)
     tc = TrainConfig(**cfg["mp1"]["models"][name])
     if epochs:
         tc.epochs = epochs
 
-    out = repo_path(cfg["results_dir"]) / "mp1" / f"{name}_{variant}{'_' + tag if tag else ''}"
+    out = results_root(cfg, "mp1", split) / f"{name}_{variant}{'_' + tag if tag else ''}"
     (out / "weights").mkdir(parents=True, exist_ok=True)
     preds, rows = [], []
     for k in fold_ids:
@@ -75,7 +76,7 @@ def run(name: str, variant: str, seeds: list[int], fold_ids: list[int], cfg: dic
 
     write_run(out, pd.concat(preds), rows,
               {"model": name, "variant": variant, "seeds": seeds, "folds": fold_ids, "train": vars(tc),
-               "image_size": size, "device": device.type, "tag": tag})
+               "image_size": size, "device": device.type, "tag": tag, "split": split})
     df = pd.DataFrame(rows)
     print(f"{name}/{variant}: acc {df.accuracy.mean():.3f} ± {df.accuracy.std():.3f}, "
           f"f1 {df.f1.mean():.3f} ± {df.f1.std():.3f} -> {out}", flush=True)
@@ -89,15 +90,17 @@ def main() -> None:
     p.add_argument("--seeds", nargs="+", type=int, default=cfg["seeds"])
     p.add_argument("--folds", nargs="+", type=int, default=list(range(cfg["cv"]["n_folds"])))
     p.add_argument("--epochs", type=int, default=None, help="override epochs (for quick tests)")
+    p.add_argument("--split", choices=SCHEMES, default="grouped",
+                   help="fold scheme (see ladder/splits.py); non-default ones write to results/mp1_<split>/")
     p.add_argument("--tag", default="", help="suffix for the output folder")
     p.add_argument("--results-dir", default=None, help="write here instead of results_dir from the config")
     args = p.parse_args()
     if args.results_dir:
         cfg["results_dir"] = args.results_dir
-    print(f"device: {pick_device()}", flush=True)
+    print(f"device: {pick_device()} | split: {args.split}", flush=True)
     for name in args.models:
         for variant in args.variants:
-            run(name, variant, args.seeds, args.folds, cfg, args.epochs, args.tag)
+            run(name, variant, args.seeds, args.folds, cfg, args.epochs, args.tag, args.split)
 
 
 if __name__ == "__main__":

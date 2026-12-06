@@ -12,10 +12,10 @@ See [docs/proposal.pdf](docs/proposal.pdf).
 ```
 configs/default.yaml   shared settings (paths, folds, seeds)
 Dataset/               InspectionDataSet as released (do not edit)
-data/                  generated, small: index.csv, folds.csv
+data/                  generated, small: index.csv, folds.csv (+ folds_camera/random.csv)
 src/ladder/            library code
   data.py              index + label parsing (polygons -> boxes)
-  splits.py            grouped stratified 5-fold
+  splits.py            grouped stratified 5-fold (+ camera-balanced / random variants)
   preprocess.py        CLAHE / Retinex
   masking.py           HSV background masking
   features.py          HOG + LBP + HSV histogram
@@ -60,6 +60,7 @@ exit
 sbatch cluster/polaris/mp1.sbatch --folds 0 --seeds 0 --epochs 2 --tag smoke      # quick test
 sbatch cluster/polaris/mp1.sbatch             # full MP1: cache, SVM, 135 deep runs, summary
 squeue -u $USER                               # watch; log in logs/mp1_<jobid>.out
+SPLIT=camera sbatch cluster/polaris/mp1.sbatch   # optional other fold scheme -> results/mp1_camera/
 ```
 
 The job script asks for what the default `basic` account allows (1 GPU, 4 CPUs, 4 GB RAM);

@@ -5,9 +5,9 @@ Binary classification (normal vs. defective) on the shared grouped 5 folds (`dat
 | Model | Raw | + CLAHE | + Retinex |
 |---|---|---|---|
 | HOG + LBP + HSV → SVM | ✅ | ✅ | ✅ |
-| Small CNN (from scratch) | | | |
-| MobileNetV3-Small (fine-tuned) | | | |
-| ResNet-18 (fine-tuned) | | | |
+| Small CNN (from scratch) | ✅ | ✅ | ✅ |
+| MobileNetV3-Small (fine-tuned) | ✅ | ✅ | ✅ |
+| ResNet-18 (fine-tuned) | ✅ | ✅ | ✅ |
 
 Recorded for each cell: accuracy, F1, AUC (mean ± std over folds × seeds), training time,
 single-thread CPU latency per image, parameter count, model size, and accuracy on
@@ -34,6 +34,37 @@ python experiments/mp1_cheap_ladder/summarize.py    # results/mp1/summary.{csv,m
 Quick test of the deep models: `run_dl.py --folds 0 --seeds 0 --epochs 2 --tag smoke`
 (tagged runs are left out of the summary; add `--results-dir <folder>` to keep them out of `results/`).
 
+### Other fold schemes (optional)
+
+The main results use the grouped folds. Two alternatives can be run on their own; each
+has its own folds file and its own results folder (with its own weights and summary), so
+nothing overwrites the main run:
+
+| `--split` | Bursts kept together? | Folds balanced on | Folds file | Results |
+|---|---|---|---|---|
+| `grouped` (default) | yes | label | `data/folds.csv` | `results/mp1/` |
+| `camera` | yes | label + camera | `data/folds_camera.csv` | `results/mp1_camera/` |
+| `random` | no | label | `data/folds_random.csv` | `results/mp1_random/` |
+
+- `camera` spreads every camera's photos evenly over the folds (e.g. the Panasonic and
+  FinePix defectives, which the grouped folds pile into folds 2–3). Bursts still limit
+  it: the Canon normals are 8 bursts of 6–17 photos and 8 of the 12 Nikon defectives
+  are one burst, so those cannot be spread further. It checks whether fold make-up
+  drives the fold-to-fold spread; it does **not** remove the camera shortcut (every
+  Canon photo is still Normal).
+- `random` ignores bursts, so near-duplicate photos land in both train and test. It is
+  expected to score higher; the gap to `grouped` measures how much a careless split
+  inflates results (a quick SVM test: 0.912 random vs. 0.867 grouped).
+
+```bash
+python scripts/make_folds.py --split all                           # folds files (committed already)
+python experiments/mp1_cheap_ladder/run_svm.py --split camera
+python experiments/mp1_cheap_ladder/run_dl.py --split camera
+python experiments/mp1_cheap_ladder/summarize.py --split camera    # results/mp1_camera/summary.{csv,md}
+```
+
+On Polaris: `SPLIT=camera sbatch cluster/polaris/mp1.sbatch` (or `SPLIT=random`).
+
 ## Design decisions
 
 - **Same input shape for every image.** Aspect ratio and orientation leak the label
@@ -53,13 +84,23 @@ Quick test of the deep models: `run_dl.py --folds 0 --seeds 0 --epochs 2 --tag s
   mild 3:2 random crop only (no colour jitter, to keep the lighting comparison clean);
   3 seeds per fold.
 
-## Results so far
+## Results (grouped folds, Polaris H200)
 
-| Model | Variant | Accuracy | F1 | AUC | Normal acc (Canon) | Normal acc (other cams) | CPU ms/img |
+Full table: [`results/mp1/summary.md`](../../results/mp1/summary.md). Best variant per model;
+deep models are 5 folds × 3 seeds, the SVM 5 folds. CPU latency is single-thread on the Polaris node.
+
+| Model | Variant | Accuracy | AUC | Normal acc (Canon) | Normal acc (other cams) | CPU ms/img | Params |
 |---|---|---|---|---|---|---|---|
-| camera rule (no pixels) | – | 0.900 ± 0.070 | 0.912 ± 0.058 | 0.900 | 1.000 | 0.000 | – |
-| SVM | raw | 0.867 ± 0.062 | 0.860 ± 0.080 | 0.954 | 0.969 | 0.500 | 26 |
-| SVM | CLAHE | 0.825 ± 0.128 | 0.775 ± 0.243 | 0.940 | 0.948 | 0.667 | 27 |
-| SVM | Retinex | 0.796 ± 0.077 | 0.791 ± 0.082 | 0.914 | 0.854 | 0.625 | 27 |
+| camera rule (no pixels) | – | 0.900 ± 0.070 | 0.900 | 1.000 | 0.000 | – | – |
+| SVM | raw | 0.867 ± 0.062 | 0.954 | 0.969 | 0.500 | 34 | 0.37 M |
+| Small CNN | raw | 0.821 ± 0.095 | 0.957 | 0.899 | 0.639 | 48 | 0.84 M |
+| MobileNetV3-Small | raw | 0.885 ± 0.070 | 0.963 | 0.934 | 0.806 | 4.7 | 1.5 M |
+| MobileNetV3-Small | Retinex | 0.879 ± 0.094 | 0.955 | 0.965 | 0.931 | 4.6 | 1.5 M |
+| ResNet-18 | CLAHE | 0.885 ± 0.098 | 0.981 | 0.927 | 0.889 | 36 | 11.2 M |
 
-Outputs go to `results/mp1/`.
+- No model beats the camera rule on accuracy; the pretrained models are the ones that
+  get most non-Canon Normal photos right (only 24 such photos, so ±4 points each).
+- CLAHE / Retinex differences are within one std.
+- Errors cluster on FinePix/Nikon defective photos (missed in ~50% of runs vs. 5% for
+  Panasonic) with small defects (median box 13.5% of the image vs. 23.6%); fold 3 holds
+  most of them and is the weakest fold for every model.
