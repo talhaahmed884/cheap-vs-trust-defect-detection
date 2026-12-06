@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# IDE
+.idea/workspace.xml
+.idea/shelf/
+.vscode/
+
+# Experiment outputs (keep the folder, not the runs)
+results/**
+!results/.gitkeep
+runs/
+*.pt
+*.pth
+*.onnx
+
+# Generated YOLO fold folders
+data/yolo_folds/
+
+# LaTeX build files
+report/**/*.aux
+report/**/*.log
+report/**/*.out
+report/**/*.synctex.gz

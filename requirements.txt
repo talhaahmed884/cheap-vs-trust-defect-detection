@@ -1,0 +1,20 @@
+# Core
+numpy
+pandas
+pyyaml
+pillow
+matplotlib
+tqdm
+
+# Classical CV / ML (MP1)
+opencv-python
+scikit-image
+scikit-learn
+
+# Deep learning (MP1, MP2)
+torch
+torchvision
+ultralytics
+
+# Explainability (MP3)
+grad-cam

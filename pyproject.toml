@@ -1,0 +1,12 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ladder"
+version = "0.1.0"
+description = "How cheap can a defect detector be? Cost vs. trust for power-grid inspection (CS 5190)"
+requires-python = ">=3.10"
+
+[tool.setuptools.packages.find]
+where = ["src"]

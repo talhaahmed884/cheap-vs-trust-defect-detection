@@ -1,0 +1,27 @@
+# Shared settings for every experiment. Paths are relative to the repo root.
+
+data:
+  root: Dataset
+  defective_dir: Dataset/Defective      # A_F (*).JPG  -> image label 1
+  normal_dir: Dataset/Normal            # A_G (*).JPG  -> image label 0
+  yolo_labels_dir: "Dataset/YOLO (labels)"
+  yolo_train_list: "Dataset/YOLO (labels)/train.txt"   # authors' split (191 images)
+  yolo_val_list: "Dataset/YOLO (labels)/val.txt"       # authors' split (48 images)
+  index_csv: data/index.csv            # built by scripts/build_index.py
+  folds_csv: data/folds.csv            # built by scripts/make_folds.py
+
+# NOTE: YOLO class ids are the opposite of our image labels.
+#   YOLO class 0 = defective component, class 1 = normal component.
+yolo_classes:
+  0: defective
+  1: normal
+
+cv:
+  n_folds: 5
+  seed: 42
+
+seeds: [0, 1, 2]      # repeated training runs (MP2, and DL models in MP1)
+
+image_size: 224       # classifier input size; YOLO uses its own imgsz
+
+results_dir: results
