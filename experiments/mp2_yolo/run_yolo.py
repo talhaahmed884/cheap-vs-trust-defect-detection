@@ -91,7 +91,7 @@ def run(variant: str, split: str, seeds: list[int], fold_ids: list[int] | None, 
     folds, notes = folds_for(split, cfg)
     index = load_index(cfg).set_index("image_id").loc[folds.image_id].reset_index()
     paths = build_dataset(index, variant, cfg)
-    fold_ids = fold_ids if fold_ids is not None else sorted(k for k in folds.fold.unique() if k >= 0)
+    fold_ids = fold_ids if fold_ids is not None else sorted(int(k) for k in folds.fold.unique() if k >= 0)
     if split == "authors":
         fold_ids = [0]
 

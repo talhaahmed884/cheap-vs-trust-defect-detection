@@ -42,7 +42,9 @@ def main() -> None:
     if not root.exists():
         raise SystemExit(f"{root} does not exist: run run_yolo.py --split {args.split} first")
 
-    table = [summarise("camera rule (no pixels)", "-", *camera_rule(folds), folds)]
+    # the camera rule is scored on the folds YOLO is tested on (authors: val.txt only, not train.txt)
+    tested = folds[folds.fold == 0] if args.split == "authors" else folds
+    table = [summarise("camera rule (no pixels)", "-", *camera_rule(tested), folds)]
     mp1 = None if args.split == "authors" else results_root(cfg, "mp1", args.split) / "summary.csv"
     if mp1 is not None and mp1.exists():
         rows = pd.read_csv(mp1, dtype=str)
