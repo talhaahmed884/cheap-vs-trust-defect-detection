@@ -19,6 +19,7 @@ results/**
 !results/*/summary*.csv
 !results/*/summary*.md
 !results/figures/*
+!results/*/figures/*
 runs/
 *.pt
 *.pth
