@@ -147,8 +147,9 @@ def box_to_crop(box: tuple[float, float, float, float],
                 crop: tuple[float, float, float, float]) -> tuple[float, float, float, float] | None:
     """Map a normalised box from the full image into the normalised crop frame (clipped).
 
-    Returns None if the box lies entirely outside the crop. Only valid for images
-    without EXIF rotation (true for every Defective image).
+    Returns None if the box lies entirely outside the crop. Label polygons are in
+    the upright (EXIF-rotated) frame, the same frame ``prepare_image`` crops, so
+    this holds for the 16 rotated Normal photos too (checked visually).
     """
     cx0, cy0, cx1, cy1 = crop
     cw, ch = cx1 - cx0, cy1 - cy0

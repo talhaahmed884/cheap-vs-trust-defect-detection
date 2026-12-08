@@ -30,6 +30,8 @@ pip install -e .
 
 # Download the ImageNet weights now, in case compute nodes cannot reach the internet
 python -c "from torchvision import models; models.mobilenet_v3_small(weights='DEFAULT'); models.resnet18(weights='DEFAULT')"
+mkdir -p weights   # YOLO11n for MP2 (configs/default.yaml: mp2.model)
+python -c "from ultralytics import YOLO; YOLO('weights/yolo11n.pt')"
 
 python - <<'EOF'
 import torch, torchvision

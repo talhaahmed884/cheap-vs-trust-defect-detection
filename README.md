@@ -21,6 +21,7 @@ src/ladder/            library code
   features.py          HOG + LBP + HSV histogram
   models/              classical, small_cnn, pretrained, yolo
   metrics.py           accuracy/F1, timing, model size
+  report.py            summary-table rows (camera rule, accuracy by camera)
   explain.py           Grad-CAM / EigenCAM, heatmap-in-box
 scripts/               one-off data prep (build_index, make_folds)
 experiments/           one folder per mini project (MP1, MP2, MP3)
@@ -61,6 +62,8 @@ sbatch cluster/polaris/mp1.sbatch --folds 0 --seeds 0 --epochs 2 --tag smoke    
 sbatch cluster/polaris/mp1.sbatch             # full MP1: cache, SVM, 135 deep runs, summary
 squeue -u $USER                               # watch; log in logs/mp1_<jobid>.out
 SPLIT=camera sbatch cluster/polaris/mp1.sbatch   # optional other fold scheme -> results/mp1_camera/
+sbatch cluster/polaris/mp2.sbatch             # MP2: YOLO11n on the same folds -> results/mp2/
+SPLIT=authors sbatch cluster/polaris/mp2.sbatch  # YOLO on the authors' train/val split
 ```
 
 The job script asks for what the default `basic` account allows (1 GPU, 4 CPUs, 4 GB RAM);
@@ -81,7 +84,7 @@ the basic and student-advanced accounts can only use one GPU at a time.
 
 ## Plan
 
-- [ ] MP1: cheap end of the ladder (SVM, small CNN, MobileNetV3/ResNet-18; with and without CLAHE/Retinex)
+- [x] MP1: cheap end of the ladder (SVM, small CNN, MobileNetV3/ResNet-18; with and without CLAHE/Retinex)
 - [ ] MP2: YOLO reference (5 folds x seeds, mAP + image-level accuracy)
 - [ ] MP3: trust (heatmap-in-box, background masking, stability)
 - [ ] Final IEEE report

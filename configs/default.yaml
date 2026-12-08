@@ -41,3 +41,16 @@ mp1:
     small_cnn:          {epochs: 60, lr: 0.001, batch_size: 16, weight_decay: 0.0001}
     mobilenet_v3_small: {epochs: 30, lr: 0.001, batch_size: 16, weight_decay: 0.0001, backbone_lr_factor: 0.1}
     resnet18:           {epochs: 30, lr: 0.001, batch_size: 16, weight_decay: 0.0001, backbone_lr_factor: 0.1}
+
+# MP2: YOLO reference (ultralytics). Trained on the same 3:2 crops (data/cache) and
+# folds as MP1; best epoch picked on the same grouped 20% validation split, which
+# also sets the image-level threshold. Weights are downloaded once to weights/.
+mp2:
+  model: weights/yolo11n.pt
+  epochs: 100
+  patience: 30            # stop if validation mAP50-95 has not improved for this many epochs
+  imgsz: 640
+  batch: 16
+  min_box_visible: 0.25   # keep a label box if at least this share of it is inside the crop
+  workers: 0              # data-loading processes; 0 is fastest for 240 small images and keeps
+                          # peak RAM ~3.5 GB (workers add ~1 GB each), under Polaris' 4 GB
