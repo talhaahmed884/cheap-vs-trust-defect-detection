@@ -16,8 +16,8 @@ results/**
 !results/.gitkeep
 # keep each mini project's summary table (results/mp1/summary.csv, .md, ...)
 !results/*/
-!results/*/summary.csv
-!results/*/summary.md
+!results/*/summary*.csv
+!results/*/summary*.md
 !results/figures/*
 runs/
 *.pt

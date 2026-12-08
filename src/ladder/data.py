@@ -158,6 +158,32 @@ def box_to_crop(box: tuple[float, float, float, float],
     return (x0, y0, x1, y1) if x1 > x0 and y1 > y0 else None
 
 
+def crop_boxes(row, cfg: dict, min_visible: float | None = None) -> list[tuple[int, tuple[float, float, float, float]]]:
+    """Label boxes of one index row, in the normalised frame of its cached 3:2 crop.
+
+    Returns (YOLO class, (x1, y1, x2, y2)) for every box that keeps at least
+    ``min_visible`` (default ``mp2.min_box_visible``) of its area inside the crop,
+    clipped to the crop. Empty for images without a label file (A_F (80)).
+    """
+    min_visible = cfg["mp2"]["min_box_visible"] if min_visible is None else min_visible
+    label_file = repo_path(cfg["data"]["yolo_labels_dir"]) / f"{row.image_id}.txt"
+    if not label_file.exists():
+        return []
+    w, h = (row.height, row.width) if row.exif_orientation in (6, 8) else (row.width, row.height)  # upright
+    c = center_crop_box(w, h)
+    crop = (c[0] / w, c[1] / h, c[2] / w, c[3] / h)
+    crop_area = (crop[2] - crop[0]) * (crop[3] - crop[1])
+    out = []
+    for inst in read_label_file(label_file):
+        b = box_to_crop(inst.box, crop)
+        area = (inst.box[2] - inst.box[0]) * (inst.box[3] - inst.box[1])
+        if b is None or area <= 0:
+            continue
+        if (b[2] - b[0]) * (b[3] - b[1]) * crop_area / area >= min_visible:
+            out.append((inst.cls, b))
+    return out
+
+
 def cache_path(image_id: str, variant: str = "raw", cfg: dict | None = None) -> Path:
     cfg = cfg or load_config()
     return repo_path(cfg["cache"]["dir"]) / variant / f"{image_id}.jpg"

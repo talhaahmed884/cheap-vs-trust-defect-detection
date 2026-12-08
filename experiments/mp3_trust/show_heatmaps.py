@@ -1,0 +1,99 @@
+"""Figure: heatmaps of several rungs on a few test photos, with the label boxes.
+
+Each photo is explained by the seed-0 model of the fold that tests it, so no model
+has seen the photo in training.
+
+Usage:
+  python experiments/mp3_trust/show_heatmaps.py --images "A_F (27)" "A_G (49)" "A_G (2)"
+  python experiments/mp3_trust/show_heatmaps.py --runs resnet18_raw yolo11n_raw --methods gradcam eigencam
+Output: results/mp3[_<split>]/figures/heatmaps.png (or --out)
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+import cv2
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+
+from ladder.config import load_config  # noqa: E402
+from ladder.data import crop_boxes, load_cached, load_index  # noqa: E402
+from ladder.explain import HEAT_SIZE  # noqa: E402
+from ladder.splits import SCHEMES, load_folds, results_root  # noqa: E402
+from ladder.train import pick_device  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).parent))
+from run_trust import Rungs, discover, rung_methods  # noqa: E402
+
+DEFAULT_IMAGES = ["A_F (27)", "A_F (60)", "A_F (1)", "A_G (49)", "A_G (24)", "A_G (2)"]
+DEFAULT_RUNS = ["svm_raw", "mobilenet_v3_small_raw", "resnet18_raw", "yolo11n_raw"]
+
+
+def main() -> None:
+    cfg = load_config()
+    p = argparse.ArgumentParser()
+    p.add_argument("--images", nargs="+", default=DEFAULT_IMAGES)
+    p.add_argument("--runs", nargs="+", default=DEFAULT_RUNS, help="<model>_<variant> folders of MP1 / MP2")
+    p.add_argument("--methods", nargs="+", default=["gradcam", "eigencam", "occlusion"])
+    p.add_argument("--split", choices=SCHEMES, default="grouped")
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--out", default=None)
+    p.add_argument("--results-dir", default=None)
+    args = p.parse_args()
+    if args.results_dir:
+        cfg["results_dir"] = args.results_dir
+
+    from ladder.models.yolo import quiet_ultralytics
+    quiet_ultralytics()
+    device = pick_device()
+    folds = load_folds(cfg, args.split).set_index("image_id", drop=False)
+    index = load_index(cfg).set_index("image_id", drop=False)
+    runs = {f"{info['model']}_{info['variant']}": (proj, d, info)
+            for proj, d, info in discover(cfg, args.split, None, None)}
+    cols = [(r, m) for r in args.runs if r in runs
+            for m in args.methods if m in rung_methods(runs[r][2], runs[r][0])]
+    if not cols:
+        raise SystemExit("none of --runs / --methods found")
+
+    fig, axes = plt.subplots(len(args.images), len(cols) + 1, figsize=(2.6 * (len(cols) + 1), 1.9 * len(args.images)),
+                             squeeze=False)
+    for row, image_id in enumerate(args.images):
+        f = folds.loc[image_id]
+        rgb = load_cached(image_id, runs[cols[0][0]][2]["variant"], cfg)
+        boxes = [b for c, b in crop_boxes(index.loc[image_id], cfg) if c == (0 if f.label == 1 else 1)]
+        axes[row, 0].imshow(rgb)
+        axes[row, 0].set_ylabel(f"{image_id}\n{'Defective' if f.label == 1 else 'Normal'}", fontsize=8)
+        built = {}
+        for col, (run, method) in enumerate(cols, start=1):
+            proj, d, info = runs[run]
+            if run not in built:
+                built[run] = Rungs(proj, d, info, folds.reset_index(drop=True), cfg, device).build(int(f.fold), args.seed)
+            rung = built[run]
+            img = load_cached(image_id, info["variant"], cfg)
+            heat = rung.heatmaps(method, [img], np.array([f.label]))[0]
+            score = rung.scores([img])[0]
+            ax = axes[row, col]
+            ax.imshow(cv2.resize(img, HEAT_SIZE))
+            ax.imshow(heat / heat.max() if heat.max() > 0 else heat, cmap="jet", alpha=0.45, vmin=0, vmax=1)
+            ax.set_title(f"{run}\n{method}, score {score:.2f}" if row == 0 else f"score {score:.2f}", fontsize=7)
+        for ax in axes[row]:
+            for x1, y1, x2, y2 in boxes:
+                w, h = ax.get_images()[0].get_array().shape[1::-1]
+                ax.add_patch(plt.Rectangle((x1 * w, y1 * h), (x2 - x1) * w, (y2 - y1) * h,
+                                           fill=False, edgecolor="white", linewidth=1))
+            ax.set_xticks([]), ax.set_yticks([])
+    fig.tight_layout()
+    out = Path(args.out) if args.out else results_root(cfg, "mp3", args.split) / "figures" / "heatmaps.png"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, dpi=150)
+    print(f"-> {out}")
+
+
+if __name__ == "__main__":
+    main()

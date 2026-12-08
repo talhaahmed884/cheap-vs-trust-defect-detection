@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 
 from ..config import repo_path
-from ..data import box_to_crop, cache_path, center_crop_box, read_label_file
+from ..data import cache_path, crop_boxes
 
 YOLO_NAMES = {0: "defective", 1: "normal"}  # YOLO class ids (opposite of image labels)
 
@@ -49,25 +49,10 @@ def build_dataset(index: pd.DataFrame, variant: str, cfg: dict) -> dict[str, Pat
     root = dataset_root(variant)
     (root / "images").mkdir(parents=True, exist_ok=True)
     (root / "labels").mkdir(parents=True, exist_ok=True)
-    labels_dir = repo_path(cfg["data"]["yolo_labels_dir"])
-    min_visible = cfg["mp2"]["min_box_visible"]
     paths = {}
     for r in index.itertuples():
-        w, h = (r.height, r.width) if r.exif_orientation in (6, 8) else (r.width, r.height)  # upright size
-        c = center_crop_box(w, h)
-        crop = (c[0] / w, c[1] / h, c[2] / w, c[3] / h)
-        lines = []
-        label_file = labels_dir / f"{r.image_id}.txt"
-        for inst in read_label_file(label_file) if label_file.exists() else []:
-            b = box_to_crop(inst.box, crop)
-            area = (inst.box[2] - inst.box[0]) * (inst.box[3] - inst.box[1])
-            if b is None or area <= 0:
-                continue
-            visible = (b[2] - b[0]) * (b[3] - b[1]) * (crop[2] - crop[0]) * (crop[3] - crop[1]) / area
-            if visible < min_visible:
-                continue
-            lines.append(f"{inst.cls} {(b[0] + b[2]) / 2:.6f} {(b[1] + b[3]) / 2:.6f} "
-                         f"{b[2] - b[0]:.6f} {b[3] - b[1]:.6f}")
+        lines = [f"{cls} {(b[0] + b[2]) / 2:.6f} {(b[1] + b[3]) / 2:.6f} {b[2] - b[0]:.6f} {b[3] - b[1]:.6f}"
+                 for cls, b in crop_boxes(r, cfg)]
         name = safe_name(r.image_id)
         img = root / "images" / f"{name}.jpg"
         src = cache_path(r.image_id, variant, cfg)

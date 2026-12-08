@@ -17,12 +17,13 @@ src/ladder/            library code
   data.py              index + label parsing (polygons -> boxes)
   splits.py            grouped stratified 5-fold (+ camera-balanced / random variants)
   preprocess.py        CLAHE / Retinex
-  masking.py           HSV background masking
+  masking.py           HSV sky masking + label-box controls (MP3)
   features.py          HOG + LBP + HSV histogram
   models/              classical, small_cnn, pretrained, yolo
   metrics.py           accuracy/F1, timing, model size
   report.py            summary-table rows (camera rule, accuracy by camera)
-  explain.py           Grad-CAM / EigenCAM, heatmap-in-box
+  explain.py           Grad-CAM / EigenCAM / occlusion, heatmap-in-box (MP3)
+  trust.py             one scoring + heatmap interface over every rung (MP3)
 scripts/               one-off data prep (build_index, make_folds)
 experiments/           one folder per mini project (MP1, MP2, MP3)
 notebooks/             exploration
@@ -64,6 +65,7 @@ squeue -u $USER                               # watch; log in logs/mp1_<jobid>.o
 SPLIT=camera sbatch cluster/polaris/mp1.sbatch   # optional other fold scheme -> results/mp1_camera/
 sbatch cluster/polaris/mp2.sbatch             # MP2: YOLO11n on the same folds -> results/mp2/
 SPLIT=authors sbatch cluster/polaris/mp2.sbatch  # YOLO on the authors' train/val split
+sbatch cluster/polaris/mp3.sbatch             # MP3: heatmaps + masking for every MP1/MP2 model -> results/mp3/
 ```
 
 The job script asks for what the default `basic` account allows (1 GPU, 4 CPUs, 4 GB RAM);
@@ -85,6 +87,6 @@ the basic and student-advanced accounts can only use one GPU at a time.
 ## Plan
 
 - [x] MP1: cheap end of the ladder (SVM, small CNN, MobileNetV3/ResNet-18; with and without CLAHE/Retinex)
-- [ ] MP2: YOLO reference (5 folds x seeds, mAP + image-level accuracy)
+- [x] MP2: YOLO reference (5 folds x seeds, mAP + image-level accuracy)
 - [ ] MP3: trust (heatmap-in-box, background masking, stability)
 - [ ] Final IEEE report
