@@ -1,4 +1,5 @@
 """Figure: heatmaps of several rungs on a few test photos, with the label boxes.
+A wrong prediction has its title in red.
 
 Each photo is explained by the seed-0 model of the fold that tests it, so no model
 has seen the photo in training.
@@ -29,9 +30,11 @@ from ladder.splits import SCHEMES, load_folds, results_root  # noqa: E402
 from ladder.train import pick_device  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).parent))
-from run_trust import Rungs, discover, rung_methods  # noqa: E402
+from run_trust import Rungs, discover, predict, rung_methods  # noqa: E402
 
-DEFAULT_IMAGES = ["A_F (27)", "A_F (60)", "A_F (1)", "A_G (49)", "A_G (24)", "A_G (2)"]
+# Photos all four default rungs get right (seed 0), plus A_F (1), where ResNet-18 is right
+# but looks at the background, and YOLO's false alarm A_G (49) (burst group 59).
+DEFAULT_IMAGES = ["A_F (8)", "A_F (40)", "A_F (1)", "A_G (116)", "A_G (60)", "A_G (49)"]
 DEFAULT_RUNS = ["svm_raw", "mobilenet_v3_small_raw", "resnet18_raw", "yolo11n_raw"]
 
 
@@ -81,7 +84,10 @@ def main() -> None:
             ax = axes[row, col]
             ax.imshow(cv2.resize(img, HEAT_SIZE))
             ax.imshow(heat / heat.max() if heat.max() > 0 else heat, cmap="jet", alpha=0.45, vmin=0, vmax=1)
-            ax.set_title(f"{run}\n{method}, score {score:.2f}" if row == 0 else f"score {score:.2f}", fontsize=7)
+            wrong = int(predict(rung, np.array([score]))[0]) != int(f.label)
+            text = f"score {score:.2f}" + (" (wrong)" if wrong else "")
+            ax.set_title(f"{run}\n{method}, {text}" if row == 0 else text, fontsize=7,
+                         color="red" if wrong else "black")
         for ax in axes[row]:
             for x1, y1, x2, y2 in boxes:
                 w, h = ax.get_images()[0].get_array().shape[1::-1]
