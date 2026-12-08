@@ -6,6 +6,12 @@ notebook on the `mini-project-2` branch (YOLO11n, imgsz 640, polygons → boxes,
 classes 0 = defective component, 1 = normal component), moved onto the shared
 pipeline.
 
+The proposal listed "YOLO (v5/v8, small version)". We use YOLO11n only: the
+current release of the same ultralytics family (same trainer and settings), and the
+nano size suits a study of the cheapest trustworthy detector. Current ultralytics
+only ships an anchor-free `yolov5nu`, not the original YOLOv5 the paper's 0.920
+baseline used, so a v5 row would not reproduce that number anyway.
+
 | Setting | Value |
 |---|---|
 | Images | the 3:2 centre crops from `data/cache/<variant>/` (768×512), same as MP1 |
