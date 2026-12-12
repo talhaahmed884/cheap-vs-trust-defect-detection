@@ -2,8 +2,9 @@
 
 Columns and the "camera rule" reference row are explained in ladder/report.py.
 
-Usage: python experiments/mp1_cheap_ladder/summarize.py [--split camera]
-Output: results/mp1[_<split>]/summary.csv and summary.md
+Usage: python experiments/mp1_cheap_ladder/summarize.py [--split camera] [--project mp3_controls]
+Output: results/<project>[_<split>]/summary.csv and summary.md (project mp1 by default;
+mp3_controls = the ResNet-18 controls of experiments/mp3_trust/run_controls.py)
 """
 
 from __future__ import annotations
@@ -21,13 +22,14 @@ from ladder.splits import SCHEMES, load_folds, results_root
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--split", choices=SCHEMES, default="grouped")
+    p.add_argument("--project", choices=["mp1", "mp3_controls"], default="mp1")
     p.add_argument("--results-dir", default=None, help="write here instead of results_dir from the config")
     args = p.parse_args()
     cfg = load_config()
     if args.results_dir:
         cfg["results_dir"] = args.results_dir
     folds = load_folds(cfg, args.split)  # the camera rule is scored on the same folds as the models
-    root = results_root(cfg, "mp1", args.split)
+    root = results_root(cfg, args.project, args.split)
     if not root.exists():
         raise SystemExit(f"{root} does not exist: run run_svm.py / run_dl.py with --split {args.split} first")
     table = [summarise("camera rule (no pixels)", "-", *camera_rule(folds), folds)]

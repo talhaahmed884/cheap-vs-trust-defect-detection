@@ -66,6 +66,7 @@ SPLIT=camera sbatch cluster/polaris/mp1.sbatch   # optional other fold scheme ->
 sbatch cluster/polaris/mp2.sbatch             # MP2: YOLO11n on the same folds -> results/mp2/
 SPLIT=authors sbatch cluster/polaris/mp2.sbatch  # YOLO on the authors' train/val split
 sbatch cluster/polaris/mp3.sbatch             # MP3: heatmaps + masking for every MP1/MP2 model -> results/mp3/
+sbatch cluster/polaris/mp3_controls.sbatch    # MP3 controls: ResNet-18 with swapped backgrounds / 640 px / untrained
 ```
 
 The job script asks for what the default `basic` account allows (1 GPU, 4 CPUs, 4 GB RAM);

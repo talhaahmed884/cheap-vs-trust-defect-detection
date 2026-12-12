@@ -73,9 +73,19 @@ def predict_logits(model: nn.Module, x_uint8: torch.Tensor, device: torch.device
 
 
 def train_model(model: nn.Module, x_tr: torch.Tensor, y_tr: np.ndarray, x_va: torch.Tensor, y_va: np.ndarray,
-                tc: TrainConfig, device: torch.device, seed: int) -> tuple[nn.Module, dict]:
+                tc: TrainConfig, device: torch.device, seed: int,
+                swap: tuple[torch.Tensor, torch.Tensor] | None = None,
+                swap_prob: float = 1.0) -> tuple[nn.Module, dict]:
     """Train with AdamW + cosine schedule; return the weights of the epoch with the
-    lowest validation loss, plus a history dict."""
+    lowest validation loss, plus a history dict.
+
+    ``swap`` = (backgrounds, inside), aligned with ``x_tr``: uint8 (N, 3, H, W) photos
+    with their labelled components inpainted away, and bool (N, H, W) masks of the
+    label boxes. Each training sample then keeps its own boxes and takes everything
+    else from the background of a random other training photo, so the background
+    says nothing about the label ("Mixed-Rand", Xiao et al. 2021; MP3's control).
+    Photos without boxes (mask all True) are left as they are and never lend their
+    background. ``swap_prob``: share of training samples that are swapped."""
     set_seed(seed)
     model = model.to(device)
     params = model.param_groups(tc.lr, tc.backbone_lr_factor) if hasattr(model, "param_groups") \
@@ -88,6 +98,8 @@ def train_model(model: nn.Module, x_tr: torch.Tensor, y_tr: np.ndarray, x_va: to
     y_tr_t = torch.tensor(y_tr, dtype=torch.float32)  # copies (pandas arrays can be read-only)
     y_va_t = torch.tensor(y_va, dtype=torch.float32)
     gen = torch.Generator().manual_seed(seed)
+    if swap is not None:  # backgrounds come only from photos with boxes (the others are not inpainted)
+        bg_pool = torch.nonzero(~swap[1].flatten(1).all(1)).squeeze(1)
 
     best = {"val_loss": float("inf"), "epoch": -1, "state": None}
     history = {"train_loss": [], "val_loss": [], "val_acc": []}
@@ -100,7 +112,13 @@ def train_model(model: nn.Module, x_tr: torch.Tensor, y_tr: np.ndarray, x_va: to
                 idx = order[i:i + tc.batch_size]
                 if len(idx) < 2:  # BatchNorm needs > 1 sample
                     continue
-                xb = torch.stack([augment(x_tr[j]) for j in idx]).to(device)
+                if swap is None:
+                    xb = torch.stack([augment(x_tr[j]) for j in idx]).to(device)
+                else:
+                    other = bg_pool[torch.randint(len(bg_pool), (len(idx),), generator=gen)]
+                    use = torch.rand(len(idx), generator=gen) < swap_prob
+                    xb = torch.stack([augment(torch.where(swap[1][j], x_tr[j], swap[0][b]) if u else x_tr[j])
+                                      for j, b, u in zip(idx, other, use)]).to(device)
                 yb = y_tr_t[idx].to(device)
                 loss = loss_fn(model(normalise(xb)), yb)
                 opt.zero_grad(set_to_none=True)

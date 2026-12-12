@@ -48,6 +48,13 @@ Two findings shaped these choices (`src/ladder/masking.py`):
   (111)), so it would measure the patch's shape. Inpainting leaves no object shape
   (YOLO's score on those photos drops to ≤ 0.02).
 
+**Background-only AUC.** "Still defective after removal" mixes what the background says
+with what a model does when it sees no insulator. So the `components_removed` photos of
+**both** classes are also scored: `auc_background` is the AUC on them (0.5 = the
+background alone tells the model nothing), next to `auc_original` on the same photos.
+On the Polaris run the SVM and small CNN keep their full AUC without any insulator
+(0.96 / 0.96 raw), ResNet-18 nearly (0.95 vs 0.97), MobileNet 0.88, YOLO11n 0.66.
+
 Not every component is labelled (e.g. the lower insulators of A_G (44)); those stay in
 `components_removed`. The box-based conditions use the labels, so they are
 diagnostics, not something a deployed system could do.
@@ -72,6 +79,34 @@ Outputs: `results/mp3/<model>_<variant>/heat.csv` (one row per photo × method �
 `masking.csv` (one row per photo × condition × model), `run.json`. Column meanings are
 in `summarize.py`.
 
-## 3. Stability
+## 3. Controls: why is YOLO the trustworthy rung?
+
+YOLO11n differs from the classifiers in three ways at once: box labels, a detector,
+and 640 px input (the classifiers see 336 × 224). `run_controls.py` trains ResNet-18
+runs that each change one thing, everything else as in MP1, and MP3 scores them like
+any rung (`results/mp3_controls/`, then the same MP3 tables):
+
+| Control | Changes | Question |
+|---|---|---|
+| `resnet18_swap` | training photos keep their label boxes and get a random other training photo's background (components inpainted away), "Mixed-Rand" (Xiao et al. 2021); test time is an ordinary ResNet-18 | does box information during training make a classifier read the insulator? |
+| `resnet18_640` | plain training at 640 × 427 | could the classifiers simply not see the defect at 336 × 224? |
+| `resnet18_random` | untrained, random weights (Adebayo et al. 2018) | do the heatmap scores come from what a model learned? A method that scores this model like the trained ones does not |
+
+Limits of the swap: a box is a rectangle, so some of the photo's own sky stays inside
+it, and the camera's colour / sharpness is in the insulator's pixels too; swapping
+removes the background, not the camera. A first attempt, penalising the input
+gradient outside the boxes ("right for the right reasons", Ross et al. 2017), fitted
+the 190 training photos (outside share 0.70 → 0.26) without changing new ones (~0.75
+on validation) and was dropped (see the `run_controls.py` docstring).
+
+```bash
+python experiments/mp3_trust/run_controls.py                       # 3 controls x 5 folds x 3 seeds
+python experiments/mp1_cheap_ladder/summarize.py --project mp3_controls   # their accuracy and cost
+python experiments/mp3_trust/run_trust.py --models resnet18_swap resnet18_640 resnet18_random
+python experiments/mp3_trust/summarize.py                          # MP3 tables, ladder + controls
+```
+On Polaris: `sbatch cluster/polaris/mp3_controls.sbatch` (quick test: `SMOKE=1 sbatch ...`).
+
+## 4. Stability
 
 Std across folds and seeds is in every MP1 / MP2 / MP3 table (`mean ± std`).

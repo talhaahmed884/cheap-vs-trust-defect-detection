@@ -14,6 +14,9 @@ Masking (summary_masking.csv), per model / variant, accuracy on the same images:
   flagged_original / flagged_components_removed: share of Defective photos called
   Defective before / after the labelled components are inpainted away. A model that
   reads the defect should drop towards 0; one that keeps flagging uses something else.
+  auc_original / auc_background: AUC on the photos as they are / with every labelled
+  component inpainted away (both classes). auc_background = 0.5: the background alone
+  says nothing to the model; close to auc_original: it decides from the background.
 
 Usage: python experiments/mp3_trust/summarize.py [--split camera]
 Output: results/mp3[_<split>]/summary_heatmaps.csv, summary_masking.csv, summary.md
@@ -25,13 +28,16 @@ import argparse
 import json
 
 import pandas as pd
+from sklearn.metrics import roc_auc_score
 
 from ladder.config import load_config
 from ladder.metrics import mean_std
 from ladder.splits import SCHEMES, results_root
 
 METHOD_ORDER = {"gradcam": 0, "eigencam": 1, "occlusion": 2}
-MODEL_ORDER = {"svm": 0, "small_cnn": 1, "mobilenet_v3_small": 2, "resnet18": 3, "yolo11n": 4}
+MODEL_ORDER = {"svm": 0, "small_cnn": 1, "mobilenet_v3_small": 2, "resnet18": 3, "yolo11n": 4,
+               # MP3 controls (run_controls.py), after the ladder
+               "resnet18_swap": 5, "resnet18_640": 6, "resnet18_random": 7}
 
 
 def heat_row(info: dict, method: str, h: pd.DataFrame) -> dict:
@@ -64,6 +70,9 @@ def mask_row(info: dict, m: pd.DataFrame) -> dict:
         d = p[(lab.reindex(p.index) == 1) & p["components_removed"].notna()]
         run["flagged_original"] = d["original"].mean()
         run["flagged_components_removed"] = d["components_removed"].mean()
+        for name, cond in (("original", "original"), ("background", "components_removed")):
+            s = g[(g.condition == cond) & g.image_id.isin(p.index[p["components_removed"].notna()])]
+            run[f"auc_{name}"] = roc_auc_score(s.label, s.score) if s.label.nunique() == 2 else float("nan")
         runs.append(run)
     r = pd.DataFrame(runs)
     return {"model": info["model"], "variant": info["variant"], "runs": len(r),

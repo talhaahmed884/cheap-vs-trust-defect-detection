@@ -1,6 +1,7 @@
 """MP3: is each rung right for the right reasons?
 
-For every trained MP1 / MP2 model (each fold x seed) and its test fold:
+For every trained MP1 / MP2 model and MP3 control (run_controls.py), each fold x seed,
+on its test fold:
 
 1. Heatmaps (ladder/explain.py): Grad-CAM, EigenCAM and occlusion, whichever the rung
    supports. Per test image: share of the heatmap inside the label boxes (defect boxes
@@ -44,12 +45,13 @@ from ladder.train import pick_device
 from ladder.trust import SvmRung, TorchRung, YoloRung, n_cpus
 
 METHODS = ("gradcam", "eigencam", "occlusion")
+PROJECTS = ("mp1", "mp2", "mp3_controls")  # where trained runs are looked for
 
 
 def discover(cfg: dict, split: str, models: list[str] | None, variants: list[str] | None) -> list:
-    """(project, run folder, run.json) of every finished, untagged MP1 / MP2 run."""
+    """(project, run folder, run.json) of every finished, untagged MP1 / MP2 / control run."""
     runs = []
-    for project in ("mp1", "mp2"):
+    for project in PROJECTS:
         for f in sorted(results_root(cfg, project, split).glob("*/run.json")):
             info = json.loads(f.read_text())
             if info.get("tag") or (models and info["model"] not in models) or \
@@ -80,6 +82,7 @@ class Rungs:
 
     def build(self, k: int, seed: int):
         name, cfg = self.info["model"], self.cfg
+        arch = self.info.get("arch", name)  # controls: e.g. model resnet18_swap, arch resnet18
         if name == "svm":
             tr = (self.folds.fold != k).to_numpy()
             search = build_svm_search(block_slices(), seed=cfg["cv"]["seed"])
@@ -89,9 +92,9 @@ class Rungs:
         if self.project == "mp2":
             row = self.fold_rows[(self.fold_rows.fold == k) & (self.fold_rows.seed == seed)].iloc[0]
             return YoloRung(weights, float(row.threshold), self.device, imgsz=cfg["mp2"]["imgsz"])
-        model = SmallCNN() if name == "small_cnn" else PretrainedClassifier(name, pretrained=False)
+        model = SmallCNN() if arch == "small_cnn" else PretrainedClassifier(arch, pretrained=False)
         model.load_state_dict(torch.load(weights, map_location="cpu"))
-        return TorchRung(model, tuple(cfg["image_size"]), self.device)
+        return TorchRung(model, tuple(self.info.get("image_size") or cfg["image_size"]), self.device)
 
 
 def predict(rung, score: np.ndarray) -> np.ndarray:
