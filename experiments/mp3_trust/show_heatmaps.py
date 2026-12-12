@@ -1,5 +1,6 @@
 """Figure: heatmaps of several rungs on a few test photos, with the label boxes.
-A wrong prediction has its title in red.
+Each panel's title gives the model's prediction and its score against the threshold;
+a wrong prediction is in red.
 
 Each photo is explained by the seed-0 model of the fold that tests it, so no model
 has seen the photo in training.
@@ -28,6 +29,7 @@ from ladder.data import crop_boxes, load_cached, load_index  # noqa: E402
 from ladder.explain import HEAT_SIZE  # noqa: E402
 from ladder.splits import SCHEMES, load_folds, results_root  # noqa: E402
 from ladder.train import pick_device  # noqa: E402
+from ladder.trust import YoloRung  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).parent))
 from run_trust import Rungs, discover, predict, rung_methods  # noqa: E402
@@ -36,6 +38,16 @@ from run_trust import Rungs, discover, predict, rung_methods  # noqa: E402
 # but looks at the background, and YOLO's false alarm A_G (49) (burst group 59).
 DEFAULT_IMAGES = ["A_F (8)", "A_F (40)", "A_F (1)", "A_G (116)", "A_G (60)", "A_G (49)"]
 DEFAULT_RUNS = ["svm_raw", "mobilenet_v3_small_raw", "resnet18_raw", "yolo11n_raw"]
+
+
+def verdict(rung, score: float, pred: int) -> str:
+    """'Defective: 7.53 > 0' / 'Normal: 0.00 < 0.77': the prediction and the score against
+    the rung's threshold (SVM decision value or CNN logit vs 0; YOLO's best defective
+    confidence vs its fold's validation threshold)."""
+    if isinstance(rung, YoloRung):
+        return f"Defective: {score:.2f} ≥ {rung.threshold:.2f}" if pred else \
+            f"Normal: {score:.2f} < {rung.threshold:.2f}"
+    return f"Defective: {score:.2f} > 0" if pred else f"Normal: {score:.2f} ≤ 0"
 
 
 def main() -> None:
@@ -84,8 +96,9 @@ def main() -> None:
             ax = axes[row, col]
             ax.imshow(cv2.resize(img, HEAT_SIZE))
             ax.imshow(heat / heat.max() if heat.max() > 0 else heat, cmap="jet", alpha=0.45, vmin=0, vmax=1)
-            wrong = int(predict(rung, np.array([score]))[0]) != int(f.label)
-            text = f"score {score:.2f}" + (" (wrong)" if wrong else "")
+            pred = int(predict(rung, np.array([score]))[0])
+            wrong = pred != int(f.label)
+            text = verdict(rung, score, pred) + (" (wrong)" if wrong else "")
             ax.set_title(f"{run}\n{method}, {text}" if row == 0 else text, fontsize=7,
                          color="red" if wrong else "black")
         for ax in axes[row]:
