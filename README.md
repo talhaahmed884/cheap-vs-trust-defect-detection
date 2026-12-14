@@ -89,5 +89,5 @@ the basic and student-advanced accounts can only use one GPU at a time.
 
 - [x] MP1: cheap end of the ladder (SVM, small CNN, MobileNetV3/ResNet-18; with and without CLAHE/Retinex)
 - [x] MP2: YOLO reference (5 folds x seeds, mAP + image-level accuracy)
-- [ ] MP3: trust (heatmap-in-box, background masking, stability)
+- [x] MP3: trust (heatmap-in-box, background masking, stability)
 - [ ] Final IEEE report
